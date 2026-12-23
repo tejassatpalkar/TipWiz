@@ -27,6 +27,7 @@ import {
   scoreAnswer,
 } from '../lib/gameMath';
 import { playGradeFeedback, playKeyTap, playSessionComplete } from '../lib/sound';
+import { triggerHaptic } from '../lib/pwa';
 import { NumericKeypad } from './NumericKeypad';
 
 interface PlayViewProps {
@@ -184,6 +185,7 @@ export function PlayView({
     (char: string) => {
       if (stage !== 'playing' || feedback !== null) return;
       playKeyTap(settings.soundEnabled);
+      triggerHaptic(6);
       setInput((prev) => {
         if (char === '.') {
           if (prev.includes('.')) return prev;
@@ -205,12 +207,14 @@ export function PlayView({
   const handleBackspace = useCallback(() => {
     if (stage !== 'playing' || feedback !== null) return;
     playKeyTap(settings.soundEnabled);
+    triggerHaptic(6);
     setInput((prev) => prev.slice(0, -1));
   }, [feedback, settings.soundEnabled, stage]);
 
   const handleClear = useCallback(() => {
     if (stage !== 'playing' || feedback !== null) return;
     playKeyTap(settings.soundEnabled);
+    triggerHaptic(10);
     setInput('');
   }, [feedback, settings.soundEnabled, stage]);
 

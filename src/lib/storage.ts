@@ -117,6 +117,84 @@ export function canShowDailyAdToday(state: DailyAdState): boolean {
   return state.lastShownDate !== getTodayLocalDate();
 }
 
+export interface BackupPayload {
+  app: 'TipWiz';
+  version: 1;
+  exportedAt: string;
+  settings: GameSettings;
+  sessions: SessionRecord[];
+}
+
+export function exportBackupJson(): string {
+  const payload: BackupPayload = {
+    app: 'TipWiz',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: loadSettings(),
+    sessions: loadSessions(),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function importBackupJson(raw: string): {
+  ok: boolean;
+  error?: string;
+  sessions?: SessionRecord[];
+  settings?: GameSettings;
+} {
+  try {
+    const parsed = JSON.parse(raw) as Partial<BackupPayload>;
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: 'Invalid backup file format.' };
+    }
+    if (!Array.isArray(parsed.sessions)) {
+      return { ok: false, error: 'Backup file is missing session history.' };
+    }
+
+    const validSessions = parsed.sessions.filter(
+      (s): s is SessionRecord =>
+        Boolean(s) &&
+        typeof s === 'object' &&
+        typeof s.id === 'string' &&
+        typeof s.timestamp === 'number' &&
+        (s.mode === 'estimate' || s.mode === 'exact') &&
+        typeof s.score === 'number' &&
+        typeof s.questionsAnswered === 'number'
+    );
+
+    const capped = validSessions.slice(0, MAX_STORED_SESSIONS);
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(capped));
+
+    let nextSettings: GameSettings | undefined;
+    if (parsed.settings && typeof parsed.settings === 'object') {
+      saveSettings({
+        mode: parsed.settings.mode === 'exact' ? 'exact' : 'estimate',
+        challenge:
+          parsed.settings.challenge === '30s' ||
+          parsed.settings.challenge === '60s' ||
+          parsed.settings.challenge === '5q' ||
+          parsed.settings.challenge === '10q'
+            ? parsed.settings.challenge
+            : '60s',
+        tipPercents:
+          Array.isArray(parsed.settings.tipPercents) &&
+          parsed.settings.tipPercents.length > 0
+            ? parsed.settings.tipPercents.filter(
+                (n) => typeof n === 'number' && n > 0 && n <= 50
+              )
+            : DEFAULT_SETTINGS.tipPercents,
+        soundEnabled: parsed.settings.soundEnabled ?? true,
+        showHints: parsed.settings.showHints ?? true,
+      });
+      nextSettings = loadSettings();
+    }
+
+    return { ok: true, sessions: capped, settings: nextSettings };
+  } catch {
+    return { ok: false, error: 'Could not read backup JSON file.' };
+  }
+}
+
 export interface ProgressStats {
   totalGames: number;
   totalQuestions: number;

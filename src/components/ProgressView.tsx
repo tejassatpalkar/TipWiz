@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import type { SessionRecord } from '../types';
+import { useRef, useState } from 'react';
+import { Download, Trash2, Upload } from 'lucide-react';
+import type { GameSettings, SessionRecord } from '../types';
 import { computeStats, formatDateShort } from './progressUtils';
 import { formatMoney } from '../lib/gameMath';
+import { exportBackupJson, importBackupJson } from '../lib/storage';
 
 interface ProgressViewProps {
   sessions: SessionRecord[];
   onClearHistory: () => void;
+  onImportBackup: (sessions: SessionRecord[], settings?: GameSettings) => void;
   onStartPractice: () => void;
 }
 
@@ -114,10 +116,46 @@ function ScoreTrendChart({ sessions }: { sessions: SessionRecord[] }) {
 export function ProgressView({
   sessions,
   onClearHistory,
+  onImportBackup,
   onStartPractice,
 }: ProgressViewProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stats = computeStats(sessions);
+
+  const handleExport = () => {
+    const json = exportBackupJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tipwiz-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setBackupNotice('Backup exported to your device.');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = importBackupJson(text);
+      if (result.ok && result.sessions) {
+        onImportBackup(result.sessions, result.settings);
+        setBackupNotice(`Restored ${result.sessions.length} saved rounds.`);
+      } else {
+        setBackupNotice(result.error ?? 'Could not import backup.');
+      }
+    } catch {
+      setBackupNotice('Could not read the selected file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   if (sessions.length === 0) {
     return (
@@ -127,19 +165,47 @@ export function ProgressView({
           All progress stays stored locally on your device. Complete one round to
           start tracking speed, error margin, and streaks.
         </p>
-        <button
-          type="button"
-          onClick={onStartPractice}
-          className="mt-6 min-h-[48px] px-6 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 cursor-pointer"
-        >
-          Start First Round
-        </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={onStartPractice}
+            className="min-h-[48px] px-6 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 cursor-pointer"
+          >
+            Start First Round
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-[48px] px-4 rounded-xl border border-neutral-200 bg-white text-sm font-medium text-neutral-700 hover:bg-neutral-50 inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            Import Backup
+          </button>
+        </div>
+        {backupNotice && (
+          <p className="mt-4 text-xs text-neutral-600">{backupNotice}</p>
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={handleImportFile}
+        />
       </section>
     );
   }
 
   return (
     <div className="space-y-6">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={handleImportFile}
+      />
+
       {/* KPI strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-neutral-200 bg-white p-5">
@@ -193,41 +259,66 @@ export function ProgressView({
 
       {/* History List */}
       <section className="rounded-2xl border border-neutral-200 bg-white overflow-hidden">
-        <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between gap-4">
-          <h2 className="text-sm font-semibold text-neutral-900">
-            Saved history
-          </h2>
+        <div className="px-5 py-4 border-b border-neutral-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-neutral-900">
+              Saved history
+            </h2>
+            {backupNotice && (
+              <p className="mt-0.5 text-xs text-teal-700">{backupNotice}</p>
+            )}
+          </div>
 
-          {!confirmClear ? (
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setConfirmClear(true)}
-              className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-neutral-500 hover:text-rose-700 hover:bg-rose-50 inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={handleExport}
+              className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              Clear data
+              <Download className="w-3.5 h-3.5" />
+              Export
             </button>
-          ) : (
-            <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import
+            </button>
+
+            {!confirmClear ? (
               <button
                 type="button"
-                onClick={() => setConfirmClear(false)}
-                className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                onClick={() => setConfirmClear(true)}
+                className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-neutral-500 hover:text-rose-700 hover:bg-rose-50 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                Cancel
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClearHistory();
-                  setConfirmClear(false);
-                }}
-                className="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-rose-700 text-white hover:bg-rose-800 cursor-pointer"
-              >
-                Confirm delete
-              </button>
-            </div>
-          )}
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearHistory();
+                    setConfirmClear(false);
+                    setBackupNotice('Local history cleared.');
+                  }}
+                  className="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-rose-700 text-white hover:bg-rose-800 cursor-pointer"
+                >
+                  Confirm
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto">

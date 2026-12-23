@@ -24,6 +24,7 @@ import {
 import { PlayView } from './components/PlayView';
 import { ProgressView } from './components/ProgressView';
 import { AndroidNotesView } from './components/AndroidNotesView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 
 export default function App() {
   const [tab, setTab] = useState<AppTab>('play');
@@ -49,6 +50,16 @@ export default function App() {
     setSessions([]);
   };
 
+  const handleImportBackup = (
+    restoredSessions: SessionRecord[],
+    restoredSettings?: GameSettings
+  ) => {
+    setSessions(restoredSessions);
+    if (restoredSettings) {
+      setSettings(restoredSettings);
+    }
+  };
+
   const handleUpdateAdState = (next: DailyAdState) => {
     setAdState(next);
     saveDailyAdState(next);
@@ -62,16 +73,16 @@ export default function App() {
   const navItems: { id: AppTab; label: string; icon: typeof Calculator }[] = [
     { id: 'play', label: 'Play', icon: Calculator },
     { id: 'progress', label: 'Progress', icon: BarChart3 },
-    { id: 'android', label: 'Android', icon: Smartphone },
+    { id: 'android', label: 'Store', icon: Smartphone },
   ];
 
   const isPlaying = tab === 'play' && playStage === 'playing';
 
   return (
     <div className="min-h-dvh flex flex-col bg-[#F7F8FA] text-neutral-900">
-      {/* Compact top navigation bar: 52px on mobile, clean 3-zone bar on desktop */}
-      <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
-        <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+      {/* Compact top navigation bar with iOS notch safe-area support */}
+      <header className="sticky top-0 z-30 safe-top bg-white/95 backdrop-blur-sm border-b border-neutral-200">
+        <div className="max-w-5xl mx-auto h-[52px] md:h-16 px-4 sm:px-6 safe-x flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={handleStartPractice}
@@ -109,6 +120,9 @@ export default function App() {
           </nav>
 
           <div className="flex items-center shrink-0">
+            <div className="md:hidden">
+              {!isPlaying && <PWAInstallButton variant="compact" />}
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -125,8 +139,8 @@ export default function App() {
 
       {/* Main Content */}
       <main
-        className={`flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 ${
-          isPlaying ? 'pb-6' : 'pb-20 md:pb-10'
+        className={`flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 safe-x py-5 sm:py-8 ${
+          isPlaying ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-10'
         }`}
       >
         {tab === 'play' && (
@@ -145,6 +159,7 @@ export default function App() {
           <ProgressView
             sessions={sessions}
             onClearHistory={handleClearHistory}
+            onImportBackup={handleImportBackup}
             onStartPractice={handleStartPractice}
           />
         )}
@@ -157,34 +172,36 @@ export default function App() {
         )}
       </main>
 
-      {/* Android-style bottom navigation bar on mobile (hidden during active play for thumb keypad room) */}
+      {/* Mobile bottom tab navigation with iOS home-indicator safe area */}
       {!isPlaying && (
         <nav
-          className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-white/95 backdrop-blur-sm border-t border-neutral-200 grid grid-cols-3"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-sm border-t border-neutral-200 safe-bottom"
           aria-label="Mobile navigation"
         >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setTab(item.id);
-                  if (item.id === 'play' && playStage === 'summary') {
-                    setPlayStage('setup');
-                  }
-                }}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
-                  active ? 'text-teal-700' : 'text-neutral-500'
-                }`}
-              >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2.2 : 1.8} />
-                <span className="leading-none">{item.label}</span>
-              </button>
-            );
-          })}
+          <div className="h-14 grid grid-cols-3 safe-x">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id);
+                    if (item.id === 'play' && playStage === 'summary') {
+                      setPlayStage('setup');
+                    }
+                  }}
+                  className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+                    active ? 'text-teal-700' : 'text-neutral-500'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" strokeWidth={active ? 2.2 : 1.8} />
+                  <span className="leading-none">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
       )}
     </div>
