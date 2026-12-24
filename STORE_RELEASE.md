@@ -9,17 +9,24 @@ TipWiz is configured as an **offline-first PWA** and a **Capacitor** hybrid app 
 - `vite-plugin-pwa` service worker for full offline execution
 - `src/lib/adGate.ts` once-a-day date gate adapter ready for AdMob
 - `PRIVACY.md` template for your hosted privacy policy URL
+- `package-lock.json` locked and verified at **0 npm audit vulnerabilities** (`esbuild` aligned for Vite 8, `glob` and `minimatch` overridden to patched versions, build tools moved to `devDependencies`)
 - Safe-area insets (`viewport-fit=cover`, `env(safe-area-inset-*)`) and React `ErrorBoundary`
 
-## 1. Build the production web bundle
+## Prerequisites
+- **Node.js `>= 24.0.0`** (required by `@capacitor/cli` v9; running Node 22 will show an `EBADENGINE` warning — upgrade Node or pin `@capacitor/cli` and `@capacitor/core` to v8 if you must stay on Node 22)
+- **Android**: [Android Studio](https://developer.android.com/studio)
+- **iOS**: a Mac with [Xcode](https://developer.apple.com/xcode/)
+
+## 1. Install, audit & build the production web bundle
 ```bash
-npm install
+npm ci
+npm audit
+npm run lint
 npm run build
 ```
+> Keep `overrides` for `glob` and `minimatch` in `package.json` until `workbox-build` updates them upstream. Unused template packages (`@google/genai`, `express`, `dotenv`) are not imported by TipWiz and are excluded from the compiled `dist/` bundle shipped to Android and iOS.
 
 ## 2. Add native iOS and Android projects (on your computer)
-- **Android** requires [Android Studio](https://developer.android.com/studio).
-- **iOS** requires a Mac with [Xcode](https://developer.apple.com/xcode/).
 
 ```bash
 npm install @capacitor/android @capacitor/ios
